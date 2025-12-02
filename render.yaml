@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: matchmaking-ai-proxy
+    env: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: NVIDIA_API_KEY
+        sync: false
+      - key: PORT
+        value: 10000
