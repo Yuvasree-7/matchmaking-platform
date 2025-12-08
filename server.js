@@ -89,7 +89,7 @@ Return ONLY the JSON object, nothing else:`;
     const response = await fetch(NVIDIA_API_URL, {
       method: 'POST',
       headers: {
-        'Authorization': Bearer ${NVIDIA_API_KEY},
+      'Authorization': 'Bearer ' + NVIDIA_API_KEY,
         'Content-Type': 'application/json'
       },
       body: JSON.stringify({
@@ -261,3 +261,4 @@ app.listen(PORT, () => {
   console.log(📍 Environment: ${process.env.NODE_ENV || 'development'});
   console.log(🔑 NVIDIA API configured: ${!!NVIDIA_API_KEY});
 });
+
