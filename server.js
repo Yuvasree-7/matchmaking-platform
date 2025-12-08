@@ -10,7 +10,7 @@ const corsOptions = {
   origin: [
     'http://localhost:8000',
     'http://localhost:5500',
-    'https://match-making-ai.netlify.app/', // ⚠ UPDATE WITH YOUR NETLIFY URL
+    'https://match-making-ai.netlify.app', 
   ],
   credentials: true,
   optionsSuccessStatus: 200
@@ -22,9 +22,9 @@ app.use(express.json());
 const NVIDIA_API_KEY = process.env.NVIDIA_API_KEY;
 const NVIDIA_API_URL = 'https://integrate.api.nvidia.com/v1/chat/completions';
 
-// Root route - shows API is running
+// Root route
 app.get('/', (req, res) => {
-  res.json({ 
+  res.json({
     message: '✅ Matchmaking AI Proxy Server',
     status: 'running',
     timestamp: new Date().toISOString(),
@@ -32,15 +32,14 @@ app.get('/', (req, res) => {
       health: 'GET /health',
       extractTags: 'POST /extract-tags',
       extractSearchTags: 'POST /extract-search-tags'
-    },
-    note: 'Backend is working! Use the endpoints above.'
+    }
   });
 });
 
-// Health check
+// Health route
 app.get('/health', (req, res) => {
-  res.json({ 
-    status: 'ok', 
+  res.json({
+    status: 'ok',
     timestamp: new Date().toISOString(),
     nvidia_api_configured: !!NVIDIA_API_KEY
   });
@@ -57,39 +56,30 @@ app.post('/extract-tags', async (req, res) => {
 
     if (!NVIDIA_API_KEY) {
       console.error('❌ NVIDIA_API_KEY not configured');
-      return res.status(500).json({ 
+      return res.status(500).json({
         error: 'NVIDIA API key not configured',
         fallback: { location: '', academics: '', skills: '' }
       });
     }
 
-    const prompt = `Extract ONLY simple, short tags from this bio. Return ONLY JSON format.
+    const prompt = `Extract ONLY simple, short tags from this bio. Return ONLY JSON.
 
 Rules:
-- location: ONLY city name (coimbatore, chennai, madurai, salem, erode, trichy) - lowercase, one word
-- academics: ONLY degree abbreviation (be, btech, diploma, bsc, mca, mba) - lowercase, no extra details
-- skills: ONLY job title (software engineer, web developer, data analyst, ui designer) - lowercase, 2-3 words max
-- If not found, use ""
-- Keep it SIMPLE and SHORT
+- location: ONLY city name (coimbatore, chennai, madurai, salem, erode, trichy)
+- academics: ONLY degree abbreviation (be, btech, diploma, bsc, mca, mba)
+- skills: ONLY job title (software engineer, web developer, data analyst)
+- If not found: ""
+- All lowercase
+- Keep it short
 
-Examples:
-Bio: "I am a software engineer in Chennai with BE degree"
-JSON: {"location":"chennai","academics":"be","skills":"software engineer"}
+Bio: "${bio}"
+Return ONLY JSON:`;
 
-Bio: "Python developer from Madurai"
-JSON: {"location":"madurai","academics":"","skills":"python developer"}
-
-Now extract from this bio:
-"${bio}"
-
-Return ONLY the JSON object, nothing else:`;
-
-    console.log('🤖 Calling NVIDIA API...');
 
     const response = await fetch(NVIDIA_API_URL, {
       method: 'POST',
       headers: {
-      'Authorization': 'Bearer ' + NVIDIA_API_KEY,
+        'Authorization': `Bearer ${NVIDIA_API_KEY}`,
         'Content-Type': 'application/json'
       },
       body: JSON.stringify({
@@ -101,27 +91,22 @@ Return ONLY the JSON object, nothing else:`;
     });
 
     if (!response.ok) {
-      const errorText = await response.text();
-      console.error('❌ NVIDIA API error:', response.status, errorText);
-      throw new Error(NVIDIA API error: ${response.status});
+      const text = await response.text();
+      throw new Error(`NVIDIA API error: ${response.status} → ${text}`);
     }
 
     const data = await response.json();
     let content = data.choices[0].message.content.trim();
-    
-    content = content.replace(/json\n?/g, '').replace(/\n?/g, '').trim();
 
-    let tags;
+    content = content.replace(/json/i, '').trim();
+
+    let tags = {};
     try {
       tags = JSON.parse(content);
-    } catch (e) {
+    } catch (err) {
       const jsonMatch = content.match(/\{[\s\S]*\}/);
-      if (jsonMatch) {
-        tags = JSON.parse(jsonMatch[0]);
-      } else {
-        console.error('❌ Could not parse AI response:', content);
-        throw new Error('Could not parse AI response');
-      }
+      if (jsonMatch) tags = JSON.parse(jsonMatch[0]);
+      else throw new Error('Unable to parse JSON from AI response');
     }
 
     const result = {
@@ -130,12 +115,11 @@ Return ONLY the JSON object, nothing else:`;
       skills: (tags.skills || '').toLowerCase().trim()
     };
 
-    console.log('✅ Extracted tags:', result);
     res.json(result);
 
   } catch (error) {
     console.error('❌ Error:', error);
-    res.status(500).json({ 
+    res.status(500).json({
       error: 'Failed to extract tags',
       details: error.message,
       fallback: { location: '', academics: '', skills: '' }
@@ -153,43 +137,22 @@ app.post('/extract-search-tags', async (req, res) => {
     }
 
     if (!NVIDIA_API_KEY) {
-      console.error('❌ NVIDIA_API_KEY not configured');
-      return res.status(500).json({ 
+      return res.status(500).json({
         error: 'NVIDIA API key not configured',
         fallback: { location: '', academics: '', skills: '' }
       });
     }
 
-    const prompt = `Extract ONLY simple, short search criteria from this query. Return ONLY JSON format.
+    const prompt = `Extract search filters (location, academics, skills) from this query. Return JSON only.
 
-Rules:
-- location: ONLY city name (coimbatore, chennai, madurai, salem, erode, trichy) - lowercase, one word
-- academics: ONLY degree abbreviation (be, btech, diploma, bsc, mca, mba) - lowercase
-- skills: ONLY job title (software engineer, web developer, data analyst) - lowercase, 2-3 words max
-- If not mentioned, use ""
-- Keep it SIMPLE and SHORT
+Query: "${query}"
+Return ONLY JSON:`;
 
-Examples:
-Query: "software engineer in chennai"
-JSON: {"location":"chennai","academics":"","skills":"software engineer"}
-
-Query: "BE graduate coimbatore"
-JSON: {"location":"coimbatore","academics":"be","skills":""}
-
-Query: "chennai"
-JSON: {"location":"chennai","academics":"","skills":""}
-
-Now extract from this query:
-"${query}"
-
-Return ONLY the JSON object, nothing else:`;
-
-    console.log('🔍 Calling NVIDIA API for search...');
 
     const response = await fetch(NVIDIA_API_URL, {
       method: 'POST',
       headers: {
-        'Authorization': Bearer ${NVIDIA_API_KEY},
+        'Authorization': `Bearer ${NVIDIA_API_KEY}`,
         'Content-Type': 'application/json'
       },
       body: JSON.stringify({
@@ -201,64 +164,47 @@ Return ONLY the JSON object, nothing else:`;
     });
 
     if (!response.ok) {
-      const errorText = await response.text();
-      console.error('❌ NVIDIA API error:', response.status, errorText);
-      throw new Error(NVIDIA API error: ${response.status});
+      const text = await response.text();
+      throw new Error(`NVIDIA API error: ${response.status} → ${text}`);
     }
 
     const data = await response.json();
     let content = data.choices[0].message.content.trim();
-    
-    content = content.replace(/json\n?/g, '').replace(/\n?/g, '').trim();
 
-    let tags;
+    let tags = {};
     try {
       tags = JSON.parse(content);
-    } catch (e) {
-      const jsonMatch = content.match(/\{[\s\S]*\}/);
-      if (jsonMatch) {
-        tags = JSON.parse(jsonMatch[0]);
-      } else {
-        console.error('❌ Could not parse AI response:', content);
-        throw new Error('Could not parse AI response');
-      }
+    } catch (err) {
+      const match = content.match(/\{[\s\S]*\}/);
+      if (match) tags = JSON.parse(match[0]);
+      else throw new Error('Unable to parse JSON from AI response');
     }
 
-    const result = {
+    res.json({
       location: (tags.location || '').toLowerCase().trim(),
       academics: (tags.academics || '').toLowerCase().trim(),
       skills: (tags.skills || '').toLowerCase().trim()
-    };
-
-    console.log('✅ Search tags extracted:', result);
-    res.json(result);
+    });
 
   } catch (error) {
-    console.error('❌ Error:', error);
-    res.status(500).json({ 
-      error: 'Failed to extract tags',
+    res.status(500).json({
+      error: 'Failed to extract search tags',
       details: error.message,
       fallback: { location: '', academics: '', skills: '' }
     });
   }
 });
 
-// 404 handler
+// 404 Handler
 app.use((req, res) => {
-  res.status(404).json({ 
-    error: 'Endpoint not found',
-    available_endpoints: {
-      root: 'GET /',
-      health: 'GET /health',
-      extractTags: 'POST /extract-tags',
-      extractSearchTags: 'POST /extract-search-tags'
-    }
+  res.status(404).json({
+    error: 'Endpoint not found'
   });
 });
 
+// Start server
 app.listen(PORT, () => {
-  console.log(🚀 AI Proxy running on port ${PORT});
-  console.log(📍 Environment: ${process.env.NODE_ENV || 'development'});
-  console.log(🔑 NVIDIA API configured: ${!!NVIDIA_API_KEY});
+  console.log(`🚀 AI Proxy running on port ${PORT}`);
+  console.log(`🔧 Environment: ${process.env.NODE_ENV || 'development'}`);
+  console.log(`🔑 NVIDIA API configured: ${!!NVIDIA_API_KEY}`);
 });
-
